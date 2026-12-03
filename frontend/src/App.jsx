@@ -340,6 +340,8 @@ function Phrasebook({ languages, notify }) {
 
 // ===================== โปรไฟล์ =====================
 function Profile({ me, setMe, languages, onChangeLanguage, onLogout, notify }) {
+  const [version, setVersion] = useState(null)
+  useEffect(() => { api('/api/version').then(setVersion).catch(() => {}) }, [])
   const [name, setName] = useState(me.displayName)
   async function saveName() {
     try { setMe(await api('/api/auth/me', { method: 'PUT', body: { displayName: name } })); notify('บันทึกแล้ว') } catch (e) { notify(e.message) }
@@ -370,6 +372,7 @@ function Profile({ me, setMe, languages, onChangeLanguage, onLogout, notify }) {
       </label>
       <p className="muted small-text">ทุกข้อความในแชทจะแสดงเป็นภาษานี้ ส่วนเวลาพิมพ์ ใช้ภาษาอะไรก็ได้ ระบบดูจากตัวอักษรเองว่าเป็นภาษาอะไร</p>
       <button className="danger" onClick={onLogout}>ออกจากระบบ</button>
+      {version && <p className="muted center small-text">LinguaChat เวอร์ชัน {version.version} · {version.commit}</p>}
     </div>
   )
 }

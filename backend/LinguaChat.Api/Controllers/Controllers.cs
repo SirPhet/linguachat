@@ -1,3 +1,4 @@
+using System.Reflection;
 using LinguaChat.Api.Common;
 using LinguaChat.Api.Dtos;
 using LinguaChat.Api.Services;
@@ -188,6 +189,19 @@ public class MetaController(TranslationService translation, AppDbContext db) : A
 {
     [AllowAnonymous, HttpGet("languages")]
     public List<LanguageDto> GetLanguages() => Languages.All;
+
+    private static readonly DateTime StartedAt = DateTime.UtcNow;
+
+    /// <summary>เวอร์ชันที่รันอยู่ ใช้เช็คว่าเว็บจริงอัปเดตเป็นโค้ดล่าสุดหรือยัง</summary>
+    [AllowAnonymous, HttpGet("version")]
+    public object GetVersion()
+    {
+        var version = typeof(MetaController).Assembly
+            .GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "?";
+        // Render ใส่ commit ที่ deploy มาให้ใน RENDER_GIT_COMMIT ส่วนรันในเครื่องจะเป็น local
+        var commit = Environment.GetEnvironmentVariable("RENDER_GIT_COMMIT") is { Length: >= 7 } c ? c[..7] : "local";
+        return new { version = version.Split('+')[0], commit, startedAt = StartedAt };
+    }
 
     /// <summary>ดูตัวอย่างคำแปลก่อนส่ง ("เพื่อนจะเห็นว่าอะไร")</summary>
     [HttpPost("translate")]
