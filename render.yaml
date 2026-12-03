@@ -1,0 +1,15 @@
+# Render Blueprint: กด New → Blueprint แล้วเลือก repo นี้ Render จะสร้าง web service ให้ตามนี้
+services:
+  - type: web
+    name: linguachat
+    runtime: docker
+    plan: free
+    region: singapore          # ใกล้ไทย ใช้คู่กับ Neon ที่ Singapore
+    healthCheckPath: /api/languages
+    envVars:
+      - key: DATABASE_URL        # วาง connection string จาก Neon (postgresql://...)
+        sync: false
+      - key: Jwt__Key            # Render สุ่มค่าให้เอง
+        generateValue: true
+      - key: Translation__MyMemoryEmail   # ไม่ใส่ก็ได้ ใส่อีเมลแล้วโควต้าแปลเพิ่มเป็น ~50,000 ตัวอักษร/วัน
+        sync: false

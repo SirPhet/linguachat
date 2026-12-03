@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="LinguaChat.Api/LinguaChat.Api.csproj" />
+  <Project Path="LinguaChat.Data/LinguaChat.Data.csproj" />
+</Solution>

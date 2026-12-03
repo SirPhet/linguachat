@@ -1,0 +1,12 @@
+**/bin
+**/obj
+**/node_modules
+backend/LinguaChat.Api/wwwroot
+backend/LinguaChat.Api/uploads
+dist
+launchers
+tools
+docs
+.git
+.vs
+.claude

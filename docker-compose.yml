@@ -1,0 +1,21 @@
+name: linguachat
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: linguachat
+      POSTGRES_USER: linguachat
+      POSTGRES_PASSWORD: linguachat
+    ports:
+      - "5432:5432"
+    volumes:
+      - linguachat-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U linguachat -d linguachat"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  linguachat-data:

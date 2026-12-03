@@ -1,0 +1,65 @@
+==================================================
+  LinguaChat - วิธีเปิดโปรแกรม (Linux)
+==================================================
+
+ติดตั้งก่อน (ทำครั้งเดียว) - ตัวอย่างสำหรับ Ubuntu / Debian
+--------------------------------------------------
+1. .NET SDK 10
+     sudo apt install dotnet-sdk-10.0
+   (Fedora: sudo dnf install dotnet-sdk-10.0 · Arch: sudo pacman -S dotnet-sdk)
+   ถ้า apt หาไม่เจอ: https://learn.microsoft.com/dotnet/core/install/linux
+
+2. Docker + Docker Compose v2
+   ติดตั้งตามคู่มือ: https://docs.docker.com/engine/install/
+   แล้วรันครั้งเดียว:
+     sudo systemctl enable --now docker
+     sudo usermod -aG docker $USER
+   จากนั้น log out แล้ว log in ใหม่ (จะได้ไม่ต้องใส่ sudo ทุกครั้ง)
+   ข้อ usermod ไม่ทำก็ได้ แต่ start.sh จะขอรหัสผ่าน sudo ทุกครั้งที่เปิด
+
+ไม่ต้องติดตั้ง PostgreSQL และไม่ต้องลง Node.js
+
+
+เปิดโปรแกรม
+--------------------------------------------------
+เปิด Terminal ในโฟลเดอร์นี้ (คลิกขวาในโฟลเดอร์ → Open in Terminal) แล้วพิมพ์
+  ./start.sh
+
+(ถ้าขึ้น Permission denied ให้ใช้  bash start.sh  แทน)
+
+สคริปต์จะตรวจและบอกให้เองว่าขาดอะไร เปิด Docker ให้ ถ้ายังไม่ได้เปิด
+แล้วเปิดเบราว์เซอร์ไปที่ http://localhost:5101
+(ครั้งแรกอาจใช้ 2-3 นาที เพราะต้องดาวน์โหลดฐานข้อมูลและ package)
+
+ปิดโปรแกรม : กด Ctrl+C
+ปิดฐานข้อมูลด้วย : ./stop.sh
+
+
+ลองใช้งาน
+--------------------------------------------------
+1. สมัครบัญชีแรก เลือกภาษา "ไทย"
+2. เปิดหน้าต่างส่วนตัว (Ctrl+Shift+N หรือ Ctrl+Shift+P) ไปที่ http://localhost:5101
+   สมัครบัญชีที่สอง เลือกภาษา "日本語"
+3. ค้นหา username ของอีกคนในแท็บ "เพื่อน" แล้วกดเพิ่มเพื่อน
+4. อีกฝั่งกดตอบรับ แล้วเริ่มแชท พิมพ์ไทย อีกฝั่งจะเห็นเป็นญี่ปุ่น
+
+หมายเหตุ: การแปลใช้บริการฟรี แปลได้ประมาณ 5,000 ตัวอักษร/วัน/เครื่อง
+ถ้าเกิน จะแสดงข้อความต้นฉบับแทน (โปรแกรมไม่พัง)
+
+
+ถ้ามีปัญหา
+--------------------------------------------------
+- ไม่พบ .NET SDK 10            → ติดตั้งข้อ 1 แล้วรัน ./start.sh ใหม่
+- ต้องมี Docker Compose v2     → sudo apt install docker-compose-plugin
+- เปิดฐานข้อมูลไม่สำเร็จ        → มี PostgreSQL อีกตัวใช้พอร์ต 5432 อยู่
+                                  sudo systemctl stop postgresql
+- แก้โค้ดหน้าเว็บ (frontend/)    → ต้องลง Node.js แล้วรัน
+                                  cd frontend && npm install && npm run build
+
+
+ไฟล์อื่นในโฟลเดอร์นี้
+--------------------------------------------------
+README.md       รายละเอียดโปรเจคและโครงสร้างโค้ด
+docs/design.md  เอกสาร SA&D: Use Case, ERD, Business Rules, REST API
+frontend/       Presentation Layer (React)
+backend/        Domain Layer (ASP.NET) + Data Access Layer (Entity Framework)
