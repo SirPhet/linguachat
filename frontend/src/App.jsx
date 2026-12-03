@@ -148,7 +148,7 @@ function Main({ me, setMe, languages, onLogout }) {
       <main className="chat-pane">
         {activeId ? (
           <ChatView key={`${activeId}-${me.preferredLanguage}`} conversationId={activeId} me={me} languages={languages}
-            friends={friends} notify={notify} onChanged={refreshConversations}
+            friends={friends} notify={notify} onChanged={refreshConversations} onChangeLanguage={changeLanguage}
             onBack={() => setActiveId(null)} onLeft={() => { setActiveId(null); refreshConversations() }} />
         ) : (
           <div className="empty">
@@ -368,7 +368,7 @@ function Profile({ me, setMe, languages, onChangeLanguage, onLogout, notify }) {
           {languages.map((l) => <option key={l.code} value={l.code}>{l.flag} {l.name}</option>)}
         </select>
       </label>
-      <p className="muted small-text">ข้อความจากเพื่อนทุกคนจะถูกแปลเป็นภาษานี้ และข้อความที่คุณพิมพ์จะถือว่าเป็นภาษานี้</p>
+      <p className="muted small-text">ทุกข้อความในแชทจะแสดงเป็นภาษานี้ ส่วนเวลาพิมพ์ ใช้ภาษาอะไรก็ได้ ระบบดูจากตัวอักษรเองว่าเป็นภาษาอะไร</p>
       <button className="danger" onClick={onLogout}>ออกจากระบบ</button>
     </div>
   )

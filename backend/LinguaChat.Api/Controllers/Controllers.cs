@@ -197,7 +197,7 @@ public class MetaController(TranslationService translation, AppDbContext db) : A
             throw AppException.BadRequest("ข้อความว่างหรือยาวเกินไป");
         if (!Languages.IsSupported(req.To) || (req.From is not null && !Languages.IsSupported(req.From)))
             throw AppException.BadRequest("ไม่รองรับภาษานี้");
-        var from = req.From ?? (await db.Users.FindAsync([UserId], ct))?.PreferredLanguage ?? "th";
+        var from = req.From ?? LanguageDetector.Detect(req.Text, (await db.Users.FindAsync([UserId], ct))?.PreferredLanguage ?? "th");
         return new TranslateResponse(await translation.TranslateTextAsync(req.Text, from, req.To, ct), translation.ProviderName);
     }
 }

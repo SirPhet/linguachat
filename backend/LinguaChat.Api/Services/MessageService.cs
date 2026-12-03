@@ -102,7 +102,7 @@ public partial class MessageService(AppDbContext db, TranslationService translat
             Sender = me,
             Type = req.Type,
             Content = content,
-            SourceLanguage = me.PreferredLanguage,
+            SourceLanguage = req.Type == MessageType.Text ? LanguageDetector.Detect(content, me.PreferredLanguage) : me.PreferredLanguage,
         };
         db.Messages.Add(message);
         await db.SaveChangesAsync(ct);

@@ -4,7 +4,7 @@ import { Avatar, Flag, Modal } from './ui.jsx'
 
 const POLL_MS = 2000
 
-export default function ChatView({ conversationId, me, languages, friends, notify, onChanged, onBack, onLeft }) {
+export default function ChatView({ conversationId, me, languages, friends, notify, onChanged, onBack, onLeft, onChangeLanguage }) {
   const [detail, setDetail] = useState(null)
   const [messages, setMessages] = useState([])
   const [readStates, setReadStates] = useState([])
@@ -86,8 +86,9 @@ export default function ChatView({ conversationId, me, languages, friends, notif
   // ---------- ดูตัวอย่างคำแปลก่อนส่ง ----------
   useEffect(() => {
     const t = text.trim()
-    if (!t || otherLanguages.length === 0) { setPreview(null); return }
-    const to = otherLanguages[0]
+    // ภาษาของเพื่อนในห้อง (พิมพ์ภาษาอะไรก็ได้ ระบบเดาภาษาจากข้อความเอง)
+    const to = (detail?.members ?? []).find((m) => m.user.id !== me.id)?.user.preferredLanguage
+    if (!t || !to) { setPreview(null); return }
     const timer = setTimeout(async () => {
       try {
         const r = await api('/api/translate', { method: 'POST', body: { text: t, to } })
@@ -95,7 +96,7 @@ export default function ChatView({ conversationId, me, languages, friends, notif
       } catch { setPreview(null) }
     }, 700)
     return () => clearTimeout(timer)
-  }, [text, otherLanguages])
+  }, [text, detail, me.id])
 
   function markRead(list) {
     const last = [...list].reverse().find((m) => m.sender.id !== me.id) ?? list.at(-1)
@@ -169,7 +170,7 @@ export default function ChatView({ conversationId, me, languages, friends, notif
     stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
   }
 
-  if (!detail) return <div className="empty"><p className="muted">กำลังโหลด…</p></div>
+  if (!detail) return <div className="empty"><p className="muted">กำลังโหลดและแปลข้อความเป็น {langOf(me.preferredLanguage)?.flag} {langOf(me.preferredLanguage)?.name}…</p></div>
 
   const isGroup = detail.type === 'Group'
   const isAdmin = detail.members.find((m) => m.user.id === me.id)?.role === 'Admin'
@@ -189,6 +190,12 @@ export default function ChatView({ conversationId, me, languages, friends, notif
             {otherLanguages.length > 0 ? ' · แปลอัตโนมัติ' : ''}
           </div>
         </div>
+        <label className="read-as" title="เปลี่ยนแล้วทุกข้อความในแชทจะแสดงเป็นภาษานี้">
+          <span className="muted small-text">อ่านเป็น</span>
+          <select value={me.preferredLanguage} onChange={(e) => onChangeLanguage(e.target.value)}>
+            {languages.map((l) => <option key={l.code} value={l.code}>{l.flag} {l.name}</option>)}
+          </select>
+        </label>
         {isGroup && isAdmin && <button className="small" onClick={() => setModal('add')}>＋ เพิ่มสมาชิก</button>}
         {isGroup && <button className="small ghost" onClick={leave}>ออกจากกลุ่ม</button>}
       </header>
@@ -228,7 +235,7 @@ export default function ChatView({ conversationId, me, languages, friends, notif
         <button type="button" className="ghost icon" title="ส่งรูป" onClick={() => fileRef.current?.click()}>🖼️</button>
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={sendImage} />
         <button type="button" className={`ghost icon ${stickersOpen ? 'on' : ''}`} title="สติกเกอร์" onClick={() => setStickersOpen((o) => !o)}>😊</button>
-        <textarea rows={1} value={text} placeholder={`พิมพ์เป็น${langOf(me.preferredLanguage)?.name ?? ''}…`}
+        <textarea rows={1} value={text} placeholder="พิมพ์ข้อความ… ภาษาอะไรก็ได้"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {

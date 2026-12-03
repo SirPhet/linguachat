@@ -25,6 +25,45 @@ public static class Languages
     public static bool IsSupported(string? code) => code is not null && All.Any(l => l.Code == code);
 }
 
+/// <summary>
+/// เดาภาษาจากตัวอักษรที่พิมพ์ ผู้ใช้จึงพิมพ์ภาษาอะไรก็ได้ ไม่ต้องตรงกับภาษาที่ตั้งไว้
+/// ภาษาที่ใช้ตัวอักษรละตินเหมือนกัน (อังกฤษ ฝรั่งเศส เยอรมัน ...) แยกจากตัวอักษรไม่ได้ จึงใช้ภาษาที่ผู้ส่งตั้งไว้ช่วยตัดสิน
+/// </summary>
+public static class LanguageDetector
+{
+    private static readonly HashSet<string> LatinLanguages = ["en", "vi", "id", "fr", "de", "es"];
+    private const string VietnameseLetters = "ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ";
+
+    public static string Detect(string text, string senderLanguage)
+    {
+        int thai = 0, kana = 0, hangul = 0, han = 0, latin = 0, viet = 0;
+        foreach (var ch in text)
+        {
+            if (ch is >= '฀' and <= '๿') thai++;
+            else if (ch is >= '぀' and <= 'ヿ') kana++;
+            else if (ch is >= '가' and <= '힯' or >= 'ᄀ' and <= 'ᇿ') hangul++;
+            else if (ch is >= '一' and <= '鿿') han++;
+            else if (char.IsLetter(ch) && ch < 'ɐ' || VietnameseLetters.Contains(char.ToLowerInvariant(ch)))
+            {
+                latin++;
+                if (VietnameseLetters.Contains(char.ToLowerInvariant(ch))) viet++;
+            }
+        }
+
+        var asian = thai + kana + hangul + han;
+        if (asian == 0 && latin == 0) return senderLanguage;           // อีโมจิ ตัวเลข ฯลฯ
+        if (asian >= latin * 0.3)
+        {
+            if (kana > 0) return "ja";                                 // มีฮิรางานะ/คาตาคานะ = ญี่ปุ่นแน่นอน
+            var max = new[] { (thai, "th"), (hangul, "ko"), (han, "zh") }.MaxBy(x => x.Item1);
+            if (max.Item2 == "zh" && senderLanguage == "ja") return "ja"; // คันจิล้วน ถ้าผู้ส่งตั้งญี่ปุ่นไว้ ถือเป็นญี่ปุ่น
+            return max.Item2;
+        }
+        if (viet > 0) return "vi";
+        return LatinLanguages.Contains(senderLanguage) ? senderLanguage : "en";
+    }
+}
+
 /// <summary>ตัวแปลภาษา — เปลี่ยน provider ได้โดยไม่ต้องแก้ส่วนอื่นของระบบ</summary>
 public interface ITranslator
 {
@@ -107,15 +146,20 @@ public class TranslationService(AppDbContext db, ITranslator translator)
         var missing = messages
             .Where(m => m.Type == MessageType.Text && !m.IsUnsent && m.SourceLanguage != lang
                         && m.Translations.All(t => t.TargetLanguage != lang))
-            .Take(30) // จำกัดต่อครั้ง ไม่ให้ request ช้าเกินไป ที่เหลือจะแปลในรอบถัดไป
+            .Take(50) // เท่ากับจำนวนข้อความที่โหลดต่อหน้า
             .ToList();
         if (missing.Count == 0) return;
 
-        foreach (var m in missing)
+        // แปลพร้อมกันทีละหลายข้อความ เปลี่ยนภาษาแล้วข้อความเก่าขึ้นเป็นภาษาใหม่เร็วขึ้น
+        var results = new string?[missing.Count];
+        await Parallel.ForEachAsync(Enumerable.Range(0, missing.Count),
+            new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = ct },
+            async (i, token) => results[i] = await translator.TranslateAsync(missing[i].Content, missing[i].SourceLanguage, lang, token));
+
+        for (var i = 0; i < missing.Count; i++)
         {
-            var text = await translator.TranslateAsync(m.Content, m.SourceLanguage, lang, ct);
-            if (text is null) continue;
-            m.Translations.Add(new MessageTranslation { TargetLanguage = lang, TranslatedText = text, Provider = translator.Name });
+            if (results[i] is not { } text) continue;
+            missing[i].Translations.Add(new MessageTranslation { TargetLanguage = lang, TranslatedText = text, Provider = translator.Name });
         }
         await SaveIgnoringRacesAsync(ct);
     }

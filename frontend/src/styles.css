@@ -79,6 +79,9 @@ h4 { margin: 18px 4px 8px; font-size: 13px; color: var(--muted); font-weight: 60
 .sidebar { background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
 .side-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; }
 .lang-quick { width: auto; max-width: 160px; padding: 6px 8px; font-size: 13px; }
+.read-as { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.read-as select { width: auto; max-width: 150px; padding: 6px 8px; font-size: 13px; }
+@media (max-width: 480px) { .read-as > span { display: none; } }
 .tabs { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--border); padding: 0 8px; }
 .tabs button { border: none; background: none; border-radius: 0; padding: 10px 2px; font-size: 13.5px; color: var(--muted); border-bottom: 2px solid transparent; }
 .tabs button.on { color: var(--brand); border-bottom-color: var(--brand); font-weight: 600; }
