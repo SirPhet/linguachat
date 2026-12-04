@@ -248,6 +248,7 @@ sequenceDiagram
 | POST | `/api/auth/login` | เข้าสู่ระบบ ได้ JWT token (Public) |
 | GET / PUT | `/api/auth/me` | ดู / แก้ไขโปรไฟล์ (ชื่อ, ภาษา, รูป) |
 | GET | `/api/languages` | ภาษาที่รองรับ (Public) |
+| GET | `/api/version` | เวอร์ชันและ commit ที่รันอยู่ (Public) |
 | GET | `/api/users/search?q=` | ค้นหาผู้ใช้ พร้อมสถานะความเป็นเพื่อน |
 | GET | `/api/friends` | Friend list |
 | DELETE | `/api/friends/{userId}` | ลบเพื่อน |
@@ -267,6 +268,7 @@ sequenceDiagram
 | POST | `/api/conversations/{id}/read` | บันทึกว่าอ่านถึงข้อความไหนแล้ว `{messageId}` |
 | DELETE | `/api/messages/{id}` | Unsend |
 | POST | `/api/uploads/image` | อัปโหลดรูป (multipart) → `{url}` |
+| GET | `/uploads/{name}` | ดูรูปที่อัปโหลด (Public, อ่านจากตาราง UploadedImage) |
 | POST | `/api/translate` | ดูตัวอย่างคำแปล `{text, to}` |
 | GET / POST | `/api/phrases` | สมุดคำศัพท์ |
 | DELETE | `/api/phrases/{id}` | ลบคำศัพท์ |
