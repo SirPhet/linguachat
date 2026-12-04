@@ -37,7 +37,69 @@ export async function api(path, { method = 'GET', body, form } = {}) {
     throw new Error(message)
   }
   if (res.status === 204) return null
-  return res.json()
+  const data = await res.json()
+  if (path.startsWith('/api/auth/')) rememberMyLanguage(data)
+  if (path === '/api/translate' && data && !data.translatedText && body?.to) {
+    data.translatedText = await browserTranslate(body.text, body.from ?? 'auto', body.to)
+  } else {
+    await fillTranslations(data)
+  }
+  return data
+}
+
+// ---------- แปลสำรองจาก browser ----------
+// บางที่ (เช่น Render) บริการแปลฟรีไม่ยอมแปลให้ IP ของเซิร์ฟเวอร์ ข้อความที่เซิร์ฟเวอร์แปลไม่ได้
+// จึงให้ browser ของผู้ใช้แปลเองด้วย Google Translate (ใช้ IP ของผู้ใช้) แล้วจำผลไว้
+let myLanguage = null
+const translateCache = new Map()
+const SHARED_LANGUAGE = 'en' // ข้อความภาษาอังกฤษแสดงตามต้นฉบับ ไม่แปล (เหมือนฝั่งเซิร์ฟเวอร์)
+const googleCode = (lang) => (lang === 'zh' ? 'zh-CN' : lang)
+
+// เรียกเฉพาะคำตอบของ /api/auth/* (ข้อมูลของตัวเอง ไม่ใช่ของเพื่อน)
+function rememberMyLanguage(data) {
+  const lang = data?.user?.preferredLanguage ?? (data?.username && data?.preferredLanguage)
+  if (lang) myLanguage = lang
+}
+
+async function browserTranslate(text, from, to) {
+  if (!text || from === to) return null
+  const key = `${from}|${to}|${text}`
+  if (translateCache.has(key)) return translateCache.get(key)
+  try {
+    const res = await fetch(
+      `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${googleCode(from)}&tl=${googleCode(to)}&dt=t`,
+      { method: 'POST', body: new URLSearchParams({ q: text }) })
+    if (!res.ok) return null
+    const j = await res.json()
+    if (from === 'auto' && j[2] === SHARED_LANGUAGE) return null
+    const out = (j[0] ?? []).map((seg) => seg?.[0] ?? '').join('').trim() || null
+    if (out) translateCache.set(key, out)
+    return out
+  } catch {
+    return null
+  }
+}
+
+function collectMessages(data, out = [], depth = 0) {
+  if (!data || typeof data !== 'object' || depth > 3) return out
+  if (Array.isArray(data)) { data.forEach((x) => collectMessages(x, out, depth + 1)); return out }
+  if ('sourceLanguage' in data && 'translatedText' in data && 'isUnsent' in data) out.push(data)
+  else Object.values(data).forEach((v) => collectMessages(v, out, depth + 1))
+  return out
+}
+
+async function fillTranslations(data) {
+  const lang = myLanguage
+  if (!lang) return
+  const todo = collectMessages(data).filter((m) =>
+    m.type === 'Text' && !m.isUnsent && m.content && !m.translatedText &&
+    m.sourceLanguage !== lang && m.sourceLanguage !== SHARED_LANGUAGE)
+  for (let i = 0; i < todo.length; i += 6) {
+    await Promise.all(todo.slice(i, i + 6).map(async (m) => {
+      const t = await browserTranslate(m.content, m.sourceLanguage, lang)
+      if (t) { m.translatedText = t; m.translatedLanguage = lang }
+    }))
+  }
 }
 
 export const STICKERS = [
