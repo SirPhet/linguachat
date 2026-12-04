@@ -29,10 +29,16 @@ builder.Services.AddScoped<ConversationService>();
 builder.Services.AddScoped<TranslationService>();
 
 // ตัวแปลภาษา: เลือกได้ใน appsettings.json → "Translation:Provider"
-//   "Auto" (ค่าเริ่มต้น) = Google ก่อน ถ้าแปลไม่ได้ใช้ MyMemory | "Google" | "MyMemory" | "None"
+//   "Auto" (ค่าเริ่มต้น) = Azure (ถ้าใส่ AzureKey) → Google → MyMemory ตัวไหนแปลไม่ได้ใช้ตัวถัดไป
+//   หรือเลือกตัวเดียว: "Azure" | "Google" | "MyMemory" | "None"
 builder.Services.AddHttpClient<GoogleFreeTranslator>(c =>
 {
     c.BaseAddress = new Uri("https://translate.googleapis.com/");
+    c.Timeout = TimeSpan.FromSeconds(8);
+});
+builder.Services.AddHttpClient<AzureTranslator>(c =>
+{
+    c.BaseAddress = new Uri("https://api.cognitive.microsofttranslator.com/");
     c.Timeout = TimeSpan.FromSeconds(8);
 });
 builder.Services.AddHttpClient<MyMemoryTranslator>(c =>
@@ -43,9 +49,13 @@ builder.Services.AddHttpClient<MyMemoryTranslator>(c =>
 builder.Services.AddTransient<ITranslator>(sp => config["Translation:Provider"] switch
 {
     "None" => new NoTranslator(),
+    "Azure" => sp.GetRequiredService<AzureTranslator>(),
     "Google" => sp.GetRequiredService<GoogleFreeTranslator>(),
     "MyMemory" => sp.GetRequiredService<MyMemoryTranslator>(),
-    _ => new FallbackTranslator(sp.GetRequiredService<GoogleFreeTranslator>(), sp.GetRequiredService<MyMemoryTranslator>()),
+    _ => new FallbackTranslator([
+        .. sp.GetRequiredService<AzureTranslator>() is { IsConfigured: true } azure ? [azure] : Array.Empty<ITranslator>(),
+        sp.GetRequiredService<GoogleFreeTranslator>(),
+        sp.GetRequiredService<MyMemoryTranslator>()]),
 });
 
 // ---------- REST API ----------

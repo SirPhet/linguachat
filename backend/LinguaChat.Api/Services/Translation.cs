@@ -69,6 +69,8 @@ public interface ITranslator
 {
     string Name { get; }
     Task<string?> TranslateAsync(string text, string from, string to, CancellationToken ct = default);
+    /// <summary>สาเหตุที่แปลไม่ได้ครั้งล่าสุด (ไว้ดูในหน้าเช็กตัวแปล /api/translate/status)</summary>
+    string? LastError => null;
 }
 
 /// <summary>ไม่แปล (ใช้ตอนไม่มีอินเทอร์เน็ต หรือทดสอบ)</summary>
@@ -88,32 +90,44 @@ public class MyMemoryTranslator(HttpClient http, IConfiguration config, ILogger<
     private readonly string _email = config["Translation:MyMemoryEmail"] ?? "";
 
     public string Name => "MyMemory";
+    public string? LastError { get; private set; }
 
     private static string Code(string lang) => lang switch { "zh" => "zh-CN", _ => lang };
 
     public async Task<string?> TranslateAsync(string text, string from, string to, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(text) || from == to) return null;
+        LastError = null;
         try
         {
             var url = $"get?q={Uri.EscapeDataString(text)}&langpair={Code(from)}|{Code(to)}";
             if (_email.Length > 0) url += $"&de={Uri.EscapeDataString(_email)}";
             using var res = await http.GetAsync(url, ct);
-            if (!res.IsSuccessStatusCode) return null;
-            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
+            var body = await res.Content.ReadAsStringAsync(ct);
+            if (!res.IsSuccessStatusCode) return Fail($"HTTP {(int)res.StatusCode}: {Short(body)}", from, to);
+            using var doc = JsonDocument.Parse(body);
             var root = doc.RootElement;
             var status = root.GetProperty("responseStatus");
             var ok = status.ValueKind == JsonValueKind.Number ? status.GetInt32() == 200 : status.GetString() == "200";
-            if (!ok) return null;
+            // เช่น โควต้าหมด: responseStatus 429 + "MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS..."
+            if (!ok) return Fail($"status {status}: {Short(root.GetProperty("responseDetails").ToString())}", from, to);
             var translated = root.GetProperty("responseData").GetProperty("translatedText").GetString();
             return string.IsNullOrWhiteSpace(translated) ? null : System.Net.WebUtility.HtmlDecode(translated);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException)
         {
-            log.LogWarning("Translation failed ({From}->{To}): {Error}", from, to, ex.Message);
-            return null;
+            return Fail(ex.Message, from, to);
         }
     }
+
+    private string? Fail(string error, string from, string to)
+    {
+        LastError = error;
+        log.LogWarning("MyMemory translate failed ({From}->{To}): {Error}", from, to, error);
+        return null;
+    }
+
+    internal static string Short(string s) => s.Length > 200 ? s[..200] + "…" : s;
 }
 
 /// <summary>
@@ -123,12 +137,14 @@ public class MyMemoryTranslator(HttpClient http, IConfiguration config, ILogger<
 public class GoogleFreeTranslator(HttpClient http, ILogger<GoogleFreeTranslator> log) : ITranslator
 {
     public string Name => "Google";
+    public string? LastError { get; private set; }
 
     private static string Code(string lang) => lang switch { "zh" => "zh-CN", _ => lang };
 
     public async Task<string?> TranslateAsync(string text, string from, string to, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(text) || from == to) return null;
+        LastError = null;
         try
         {
             // ส่งข้อความแบบ POST เพื่อให้ข้อความยาว (สูงสุด 2,000 ตัวอักษร) ไม่ติดความยาว URL
@@ -136,7 +152,8 @@ public class GoogleFreeTranslator(HttpClient http, ILogger<GoogleFreeTranslator>
             using var res = await http.PostAsync($"translate_a/single?client=gtx&sl={Code(from)}&tl={Code(to)}&dt=t", body, ct);
             if (!res.IsSuccessStatusCode)
             {
-                log.LogWarning("Google translate HTTP {Status} ({From}->{To})", (int)res.StatusCode, from, to);
+                LastError = $"HTTP {(int)res.StatusCode}: {MyMemoryTranslator.Short(await res.Content.ReadAsStringAsync(ct))}";
+                log.LogWarning("Google translate failed ({From}->{To}): {Error}", from, to, LastError);
                 return null;
             }
             // ผลลัพธ์: [[["คำแปลท่อน 1","ต้นฉบับ",...],["คำแปลท่อน 2",...]], ...] → เอาคำแปลทุกท่อนมาต่อกัน
@@ -151,7 +168,59 @@ public class GoogleFreeTranslator(HttpClient http, ILogger<GoogleFreeTranslator>
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException
                                        or InvalidOperationException or IndexOutOfRangeException)
         {
+            LastError = ex.Message;
             log.LogWarning("Google translate failed ({From}->{To}): {Error}", from, to, ex.Message);
+            return null;
+        }
+    }
+}
+
+/// <summary>
+/// Azure AI Translator — API ทางการของ Microsoft ฟรี 2 ล้านตัวอักษร/เดือน (แผน F0)
+/// ใช้เมื่อใส่ Translation:AzureKey (และ Translation:AzureRegion ถ้า resource ไม่ใช่ global)
+/// </summary>
+public class AzureTranslator(HttpClient http, IConfiguration config, ILogger<AzureTranslator> log) : ITranslator
+{
+    private readonly string _key = config["Translation:AzureKey"] ?? "";
+    private readonly string _region = config["Translation:AzureRegion"] ?? "";
+
+    public string Name => "Azure";
+    public bool IsConfigured => _key.Length > 0;
+    public string? LastError { get; private set; }
+
+    private static string Code(string lang) => lang switch { "zh" => "zh-Hans", _ => lang };
+
+    public async Task<string?> TranslateAsync(string text, string from, string to, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(text) || from == to) return null;
+        LastError = null;
+        if (!IsConfigured) { LastError = "ยังไม่ได้ใส่ Translation:AzureKey"; return null; }
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"translate?api-version=3.0&from={Code(from)}&to={Code(to)}")
+            {
+                Content = JsonContent.Create(new[] { new { Text = text } }),
+            };
+            req.Headers.Add("Ocp-Apim-Subscription-Key", _key);
+            if (_region.Length > 0) req.Headers.Add("Ocp-Apim-Subscription-Region", _region);
+            using var res = await http.SendAsync(req, ct);
+            var body = await res.Content.ReadAsStringAsync(ct);
+            if (!res.IsSuccessStatusCode)
+            {
+                LastError = $"HTTP {(int)res.StatusCode}: {MyMemoryTranslator.Short(body)}";
+                log.LogWarning("Azure translate failed ({From}->{To}): {Error}", from, to, LastError);
+                return null;
+            }
+            // ผลลัพธ์: [{"translations":[{"text":"...","to":"ja"}]}]
+            using var doc = JsonDocument.Parse(body);
+            var translated = doc.RootElement[0].GetProperty("translations")[0].GetProperty("text").GetString();
+            return string.IsNullOrWhiteSpace(translated) ? null : translated;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException
+                                       or InvalidOperationException or KeyNotFoundException or IndexOutOfRangeException)
+        {
+            LastError = ex.Message;
+            log.LogWarning("Azure translate failed ({From}->{To}): {Error}", from, to, ex.Message);
             return null;
         }
     }
@@ -160,6 +229,7 @@ public class GoogleFreeTranslator(HttpClient http, ILogger<GoogleFreeTranslator>
 /// <summary>ลองตัวแปลตามลำดับ ตัวแรกแปลไม่ได้ (เช่น โควต้าหมด) ก็ใช้ตัวถัดไป</summary>
 public class FallbackTranslator(params ITranslator[] translators) : ITranslator
 {
+    public IReadOnlyList<ITranslator> Translators => translators;
     public string Name => string.Join("+", translators.Select(t => t.Name));
 
     public async Task<string?> TranslateAsync(string text, string from, string to, CancellationToken ct = default)

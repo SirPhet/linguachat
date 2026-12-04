@@ -11,5 +11,9 @@ services:
         sync: false
       - key: Jwt__Key            # Render สุ่มค่าให้เอง
         generateValue: true
+      - key: Translation__AzureKey        # ไม่ใส่ก็ได้ ใส่ key ของ Azure Translator (ฟรี 2 ล้านตัวอักษร/เดือน) แล้วแปลเสถียรที่สุด
+        sync: false
+      - key: Translation__AzureRegion     # region ของ resource เช่น southeastasia (ถ้าเป็น global เว้นว่าง)
+        sync: false
       - key: Translation__MyMemoryEmail   # ไม่ใส่ก็ได้ ใส่อีเมลแล้วโควต้าแปลเพิ่มเป็น ~50,000 ตัวอักษร/วัน
         sync: false

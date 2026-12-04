@@ -185,7 +185,7 @@ public class UploadsController(AppDbContext db) : AppController
 
 // ===================== Translation / Phrasebook / Meta =====================
 [Route("api")]
-public class MetaController(TranslationService translation, AppDbContext db) : AppController
+public class MetaController(TranslationService translation, AppDbContext db, IServiceProvider services) : AppController
 {
     [AllowAnonymous, HttpGet("languages")]
     public List<LanguageDto> GetLanguages() => Languages.All;
@@ -215,6 +215,23 @@ public class MetaController(TranslationService translation, AppDbContext db) : A
         // ภาษาอังกฤษทุกคนอ่านได้ เพื่อนจะเห็นตามต้นฉบับ จึงไม่ต้องแปล
         if (from == TranslationService.SharedLanguage) return new TranslateResponse(null, translation.ProviderName);
         return new TranslateResponse(await translation.TranslateTextAsync(req.Text, from, req.To, ct), translation.ProviderName);
+    }
+
+    /// <summary>เช็กว่าบนเซิร์ฟเวอร์นี้ตัวแปลแต่ละตัวใช้ได้ไหม (ลองแปล "สวัสดีครับ" เป็นญี่ปุ่น) ถ้าใช้ไม่ได้บอกสาเหตุ</summary>
+    [AllowAnonymous, HttpGet("translate/status")]
+    public async Task<object> TranslateStatus(CancellationToken ct)
+    {
+        ITranslator[] all = [services.GetRequiredService<AzureTranslator>(),
+                             services.GetRequiredService<GoogleFreeTranslator>(),
+                             services.GetRequiredService<MyMemoryTranslator>()];
+        var results = new List<object>();
+        foreach (var t in all)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var text = await t.TranslateAsync("สวัสดีครับ", "th", "ja", ct);
+            results.Add(new { provider = t.Name, ok = text is not null, result = text, error = t.LastError, ms = sw.ElapsedMilliseconds });
+        }
+        return new { inUse = translation.ProviderName, providers = results };
     }
 }
 
