@@ -28,15 +28,25 @@ builder.Services.AddScoped<MessageService>();
 builder.Services.AddScoped<ConversationService>();
 builder.Services.AddScoped<TranslationService>();
 
-// ตัวแปลภาษา: เลือกได้ใน appsettings.json → "Translation:Provider" = "MyMemory" | "None"
-if (config["Translation:Provider"] == "None")
-    builder.Services.AddSingleton<ITranslator, NoTranslator>();
-else
-    builder.Services.AddHttpClient<ITranslator, MyMemoryTranslator>(c =>
-    {
-        c.BaseAddress = new Uri("https://api.mymemory.translated.net/");
-        c.Timeout = TimeSpan.FromSeconds(8);
-    });
+// ตัวแปลภาษา: เลือกได้ใน appsettings.json → "Translation:Provider"
+//   "Auto" (ค่าเริ่มต้น) = Google ก่อน ถ้าแปลไม่ได้ใช้ MyMemory | "Google" | "MyMemory" | "None"
+builder.Services.AddHttpClient<GoogleFreeTranslator>(c =>
+{
+    c.BaseAddress = new Uri("https://translate.googleapis.com/");
+    c.Timeout = TimeSpan.FromSeconds(8);
+});
+builder.Services.AddHttpClient<MyMemoryTranslator>(c =>
+{
+    c.BaseAddress = new Uri("https://api.mymemory.translated.net/");
+    c.Timeout = TimeSpan.FromSeconds(8);
+});
+builder.Services.AddTransient<ITranslator>(sp => config["Translation:Provider"] switch
+{
+    "None" => new NoTranslator(),
+    "Google" => sp.GetRequiredService<GoogleFreeTranslator>(),
+    "MyMemory" => sp.GetRequiredService<MyMemoryTranslator>(),
+    _ => new FallbackTranslator(sp.GetRequiredService<GoogleFreeTranslator>(), sp.GetRequiredService<MyMemoryTranslator>()),
+});
 
 // ---------- REST API ----------
 builder.Services.AddControllers()

@@ -22,7 +22,7 @@ Messenger App (โจทย์ A) ที่**แปลทุกข้อคว�
 | Domain Layer | ASP.NET Core 10 Web API (REST) | `backend/LinguaChat.Api/` (Controllers + Services) |
 | Data Access Layer | Entity Framework Core 10 (Code-First + Migrations) | `backend/LinguaChat.Data/` |
 | Database | PostgreSQL 17 (รันผ่าน Docker) | `docker-compose.yml` |
-| แปลภาษา | MyMemory Translation API (ฟรี ไม่ต้องใช้ key) | `Services/Translation.cs` |
+| แปลภาษา | Google Translate (ฟรี) สำรองด้วย MyMemory API (ไม่ต้องใช้ key ทั้งคู่) | `Services/Translation.cs` |
 
 ## วิธีรัน
 
@@ -64,11 +64,11 @@ cd backend/LinguaChat.Api; dotnet run
 | Key | ความหมาย |
 |---|---|
 | `ConnectionStrings:Default` | การเชื่อมต่อ PostgreSQL |
-| `Translation:Provider` | `MyMemory` (แปลจริง) หรือ `None` (ปิดการแปล ใช้ตอนไม่มีเน็ต) |
+| `Translation:Provider` | `Auto` (ค่าเริ่มต้น: Google ก่อน แปลไม่ได้ใช้ MyMemory), `Google`, `MyMemory` หรือ `None` (ปิดการแปล ใช้ตอนไม่มีเน็ต) |
 | `Chat:UnsendWindowMinutes` | Unsend ได้ภายในกี่นาที (ค่าเริ่มต้น 1440 = 24 ชม.) |
 | `Jwt:Key` | กุญแจเซ็น token — **ต้องเปลี่ยนถ้าจะใช้งานจริง** |
 
-ข้อจำกัดของ MyMemory แบบฟรี: ประมาณ 5,000 ตัวอักษร/วัน/IP ถ้าเกินโควต้า ข้อความจะแสดงต้นฉบับแทน (ระบบไม่พัง) ถ้าต้องการแปลเยอะกว่านี้ ให้เขียน class ใหม่ที่ implement `ITranslator` (เช่น DeepL, Azure, Google) แล้วลงทะเบียนใน `Program.cs` โดยไม่ต้องแก้ส่วนอื่น
+ข้อจำกัดของ MyMemory แบบฟรี: ประมาณ 5,000 ตัวอักษร/วัน/IP ซึ่งบน Render ที่ใช้ IP ร่วมกับเว็บอื่นจะหมดเร็ว จึงใช้ Google เป็นตัวหลัก ส่วน Google แบบฟรีไม่ใช่ API ทางการ อาจโดนจำกัดได้ ถ้าทั้งสองตัวแปลไม่ได้ ข้อความจะแสดงต้นฉบับแทน (ระบบไม่พัง) ถ้าต้องการแปลเยอะกว่านี้ ให้เขียน class ใหม่ที่ implement `ITranslator` (เช่น DeepL, Azure, Google) แล้วลงทะเบียนใน `Program.cs` โดยไม่ต้องแก้ส่วนอื่น
 ข้อความที่จะแปลถูกส่งไปที่บริการแปลภาษาภายนอก ถ้าไม่ต้องการ ให้ตั้ง `Translation:Provider` เป็น `None`
 
 ## เอกสารออกแบบระบบ

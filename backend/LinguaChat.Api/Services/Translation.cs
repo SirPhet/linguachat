@@ -117,6 +117,60 @@ public class MyMemoryTranslator(HttpClient http, IConfiguration config, ILogger<
 }
 
 /// <summary>
+/// Google Translate แบบฟรี (endpoint ของ client "gtx") — ไม่ต้องใช้ API key คุณภาพดีกว่า MyMemory
+/// ไม่ใช่ API ทางการ ถ้าใช้ไม่ได้ระบบจะไปใช้ตัวสำรองต่อ (ดู FallbackTranslator)
+/// </summary>
+public class GoogleFreeTranslator(HttpClient http, ILogger<GoogleFreeTranslator> log) : ITranslator
+{
+    public string Name => "Google";
+
+    private static string Code(string lang) => lang switch { "zh" => "zh-CN", _ => lang };
+
+    public async Task<string?> TranslateAsync(string text, string from, string to, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(text) || from == to) return null;
+        try
+        {
+            // ส่งข้อความแบบ POST เพื่อให้ข้อความยาว (สูงสุด 2,000 ตัวอักษร) ไม่ติดความยาว URL
+            using var body = new FormUrlEncodedContent([new("q", text)]);
+            using var res = await http.PostAsync($"translate_a/single?client=gtx&sl={Code(from)}&tl={Code(to)}&dt=t", body, ct);
+            if (!res.IsSuccessStatusCode)
+            {
+                log.LogWarning("Google translate HTTP {Status} ({From}->{To})", (int)res.StatusCode, from, to);
+                return null;
+            }
+            // ผลลัพธ์: [[["คำแปลท่อน 1","ต้นฉบับ",...],["คำแปลท่อน 2",...]], ...] → เอาคำแปลทุกท่อนมาต่อกัน
+            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
+            var sb = new System.Text.StringBuilder();
+            foreach (var seg in doc.RootElement[0].EnumerateArray())
+                if (seg.ValueKind == JsonValueKind.Array && seg[0].ValueKind == JsonValueKind.String)
+                    sb.Append(seg[0].GetString());
+            var translated = sb.ToString();
+            return string.IsNullOrWhiteSpace(translated) ? null : translated;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException
+                                       or InvalidOperationException or IndexOutOfRangeException)
+        {
+            log.LogWarning("Google translate failed ({From}->{To}): {Error}", from, to, ex.Message);
+            return null;
+        }
+    }
+}
+
+/// <summary>ลองตัวแปลตามลำดับ ตัวแรกแปลไม่ได้ (เช่น โควต้าหมด) ก็ใช้ตัวถัดไป</summary>
+public class FallbackTranslator(params ITranslator[] translators) : ITranslator
+{
+    public string Name => string.Join("+", translators.Select(t => t.Name));
+
+    public async Task<string?> TranslateAsync(string text, string from, string to, CancellationToken ct = default)
+    {
+        foreach (var t in translators)
+            if (await t.TranslateAsync(text, from, to, ct) is { } result) return result;
+        return null;
+    }
+}
+
+/// <summary>
 /// Business logic ของการแปล: แปลครั้งเดียวแล้วเก็บ cache ไว้ในตาราง MessageTranslation
 /// </summary>
 public class TranslationService(AppDbContext db, ITranslator translator)

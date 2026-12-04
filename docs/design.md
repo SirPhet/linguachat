@@ -24,7 +24,7 @@
 | **Guest** | ผู้ที่ยังไม่ได้เข้าสู่ระบบ |
 | **User** | ผู้ใช้ที่เข้าสู่ระบบแล้ว |
 | **Group Admin** | User ที่สร้างกลุ่ม หรือได้รับสิทธิ์แอดมินต่อ (specialization ของ User) |
-| **Translation Service** | ระบบภายนอกที่แปลภาษา (MyMemory API) |
+| **Translation Service** | ระบบภายนอกที่แปลภาษา (Google Translate สำรองด้วย MyMemory) |
 
 ## 3. Use Cases
 
