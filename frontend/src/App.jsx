@@ -114,7 +114,7 @@ function Main({ me, setMe, languages, onLogout }) {
       const u = await api('/api/auth/me', { method: 'PUT', body: { preferredLanguage: code } })
       setMe(u)
       const l = languages.find((x) => x.code === code)
-      notify(`ข้อความทั้งหมดจะแสดงเป็น ${l?.flag ?? ''} ${l?.name ?? code}`)
+      notify(`ข้อความทั้งหมด รวมข้อความเก่า จะแสดงเป็น ${l?.flag ?? ''} ${l?.name ?? code} (ภาษาอังกฤษแสดงตามต้นฉบับ)`)
     } catch (e) { notify(e.message) }
   }
 

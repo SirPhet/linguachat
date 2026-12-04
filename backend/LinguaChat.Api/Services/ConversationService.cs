@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LinguaChat.Api.Services;
 
-public class ConversationService(AppDbContext db, FriendService friends, MessageService messages)
+public class ConversationService(AppDbContext db, FriendService friends, MessageService messages, TranslationService translation)
 {
     public async Task<List<ConversationSummaryDto>> GetMyConversationsAsync(int userId, CancellationToken ct)
     {
@@ -16,7 +16,7 @@ public class ConversationService(AppDbContext db, FriendService friends, Message
             .Include(m => m.Conversation).ThenInclude(c => c.Members).ThenInclude(cm => cm.User)
             .ToListAsync(ct);
 
-        var result = new List<(ConversationSummaryDto Dto, DateTime SortKey)>();
+        var rows = new List<(ConversationMember Mem, Message? Last, int Unread)>();
         foreach (var mem in memberships)
         {
             var c = mem.Conversation;
@@ -30,6 +30,16 @@ public class ConversationService(AppDbContext db, FriendService friends, Message
                 m.ConversationId == c.Id && m.SenderId != userId && !m.IsUnsent && m.Type != MessageType.System &&
                 (mem.LastReadMessageId == null || m.Id > mem.LastReadMessageId), ct);
 
+            rows.Add((mem, last, unread));
+        }
+
+        // ข้อความล่าสุดที่โชว์ในรายการแชทก็ต้องเป็นภาษาของเรา (เช่น หลังเปลี่ยนภาษา)
+        await translation.FillMissingAsync(rows.Where(r => r.Last is not null).Select(r => r.Last!), me.PreferredLanguage, ct);
+
+        var result = new List<(ConversationSummaryDto Dto, DateTime SortKey)>();
+        foreach (var (mem, last, unread) in rows)
+        {
+            var c = mem.Conversation;
             var other = c.Type == ConversationType.Direct ? c.Members.FirstOrDefault(x => x.UserId != userId)?.User : null;
             var dto = new ConversationSummaryDto(
                 c.Id, c.Type.ToString(),

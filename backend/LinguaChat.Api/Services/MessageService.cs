@@ -163,7 +163,7 @@ public partial class MessageService(AppDbContext db, TranslationService translat
 
     public MessageDto ToDto(Message m, int viewerId, string viewerLanguage)
     {
-        var translated = !m.IsUnsent && m.Type == MessageType.Text && m.SourceLanguage != viewerLanguage
+        var translated = TranslationService.NeedsTranslation(m, viewerLanguage)
             ? m.Translations.FirstOrDefault(t => t.TargetLanguage == viewerLanguage)
             : null;
         var canUnsend = m.SenderId == viewerId && !m.IsUnsent && m.Type != MessageType.System

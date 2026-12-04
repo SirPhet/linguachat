@@ -84,8 +84,8 @@ flowchart LR
 | BR9 | เพิ่มสมาชิกได้เฉพาะ Group Admin ถ้าแอดมินคนสุดท้ายออก สมาชิกที่อยู่นานที่สุดได้เป็นแอดมินแทน | `ConversationService` |
 | BR10 | Unsend ได้เฉพาะข้อความของตัวเอง ภายใน 24 ชม. (ตั้งค่าได้) และทำได้ครั้งเดียว | `MessageService.UnsendAsync` |
 | BR11 | Unsend เป็น soft delete: เนื้อหาถูกซ่อนจากทุกคน คำแปลทั้งหมดถูกลบ แต่ยังแสดงว่า "ข้อความถูกยกเลิกแล้ว" | `MessageService.UnsendAsync` |
-| BR12 | ภาษาต้นฉบับของข้อความคือภาษาของผู้ส่ง ณ เวลาที่ส่ง | `MessageService.SendAsync` |
-| BR13 | ข้อความแต่ละข้อความแปลเป็นแต่ละภาษาแค่ครั้งเดียว แล้วเก็บไว้ใน cache (`MessageTranslation`) | `TranslationService` |
+| BR12 | ภาษาต้นฉบับตรวจจากตัวอักษรที่พิมพ์ · ข้อความภาษาอังกฤษไม่ถูกแปล ทุกคนเห็นตามต้นฉบับ | `LanguageDetector`, `TranslationService.NeedsTranslation` |
+| BR13 | ข้อความแต่ละข้อความแปลเป็นแต่ละภาษาแค่ครั้งเดียว แล้วเก็บไว้ใน cache (`MessageTranslation`) · เมื่อผู้ใช้เปลี่ยนภาษา ข้อความเก่า (รวมของตัวเองและข้อความล่าสุดในรายการแชท) ถูกแปลเป็นภาษาใหม่ตอนเปิดดู | `TranslationService` |
 | BR14 | รูปภาพต้องเป็น jpg/png/gif/webp ขนาดไม่เกิน 5MB และต้องอัปโหลดผ่านระบบเท่านั้น | `UploadsController`, `MessageService` |
 | BR15 | อ่านข้อความได้เฉพาะสมาชิกของห้องเท่านั้น | `MessageService.RequireMemberAsync` |
 

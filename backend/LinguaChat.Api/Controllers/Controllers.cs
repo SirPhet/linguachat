@@ -212,6 +212,8 @@ public class MetaController(TranslationService translation, AppDbContext db) : A
         if (!Languages.IsSupported(req.To) || (req.From is not null && !Languages.IsSupported(req.From)))
             throw AppException.BadRequest("ไม่รองรับภาษานี้");
         var from = req.From ?? LanguageDetector.Detect(req.Text, (await db.Users.FindAsync([UserId], ct))?.PreferredLanguage ?? "th");
+        // ภาษาอังกฤษทุกคนอ่านได้ เพื่อนจะเห็นตามต้นฉบับ จึงไม่ต้องแปล
+        if (from == TranslationService.SharedLanguage) return new TranslateResponse(null, translation.ProviderName);
         return new TranslateResponse(await translation.TranslateTextAsync(req.Text, from, req.To, ct), translation.ProviderName);
     }
 }

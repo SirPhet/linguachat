@@ -121,7 +121,14 @@ public class MyMemoryTranslator(HttpClient http, IConfiguration config, ILogger<
 /// </summary>
 public class TranslationService(AppDbContext db, ITranslator translator)
 {
+    /// <summary>ภาษาที่ทุกคนอ่านได้ ข้อความที่พิมพ์เป็นภาษานี้แสดงตามต้นฉบับ ไม่แปล</summary>
+    public const string SharedLanguage = "en";
+
     public string ProviderName => translator.Name;
+
+    /// <summary>ข้อความนี้ต้องแปลให้คนที่อ่านภาษา lang ไหม</summary>
+    public static bool NeedsTranslation(Message m, string lang) =>
+        m.Type == MessageType.Text && !m.IsUnsent && m.SourceLanguage != lang && m.SourceLanguage != SharedLanguage;
 
     public Task<string?> TranslateTextAsync(string text, string from, string to, CancellationToken ct = default) =>
         translator.TranslateAsync(text, from, to, ct);
@@ -129,10 +136,9 @@ public class TranslationService(AppDbContext db, ITranslator translator)
     /// <summary>แปลข้อความเป็นทุกภาษาที่ระบุ (ใช้ตอนส่ง: แปลเป็นภาษาของสมาชิกทุกคนในห้อง)</summary>
     public async Task TranslateIntoAsync(Message msg, IEnumerable<string> targetLanguages, CancellationToken ct = default)
     {
-        if (msg.Type != MessageType.Text || msg.IsUnsent) return;
         foreach (var lang in targetLanguages.Distinct())
         {
-            if (lang == msg.SourceLanguage || msg.Translations.Any(t => t.TargetLanguage == lang)) continue;
+            if (!NeedsTranslation(msg, lang) || msg.Translations.Any(t => t.TargetLanguage == lang)) continue;
             var text = await translator.TranslateAsync(msg.Content, msg.SourceLanguage, lang, ct);
             if (text is null) continue;
             msg.Translations.Add(new MessageTranslation { TargetLanguage = lang, TranslatedText = text, Provider = translator.Name });
@@ -140,12 +146,11 @@ public class TranslationService(AppDbContext db, ITranslator translator)
         await SaveIgnoringRacesAsync(ct);
     }
 
-    /// <summary>เติมคำแปลที่ยังไม่มีใน cache (เช่น ผู้ใช้เพิ่งเปลี่ยนภาษา)</summary>
+    /// <summary>เติมคำแปลที่ยังไม่มีใน cache เช่น ผู้ใช้เพิ่งเปลี่ยนภาษา ข้อความเก่าทั้งของเพื่อนและของตัวเองจะถูกแปลเป็นภาษาใหม่</summary>
     public async Task FillMissingAsync(IEnumerable<Message> messages, string lang, CancellationToken ct = default)
     {
         var missing = messages
-            .Where(m => m.Type == MessageType.Text && !m.IsUnsent && m.SourceLanguage != lang
-                        && m.Translations.All(t => t.TargetLanguage != lang))
+            .Where(m => NeedsTranslation(m, lang) && m.Translations.All(t => t.TargetLanguage != lang))
             .Take(50) // เท่ากับจำนวนข้อความที่โหลดต่อหน้า
             .ToList();
         if (missing.Count == 0) return;
@@ -155,6 +160,10 @@ public class TranslationService(AppDbContext db, ITranslator translator)
         await Parallel.ForEachAsync(Enumerable.Range(0, missing.Count),
             new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = ct },
             async (i, token) => results[i] = await translator.TranslateAsync(missing[i].Content, missing[i].SourceLanguage, lang, token));
+
+        // บริการแปลฟรีบางครั้งปฏิเสธคำขอที่มาพร้อมกันเยอะ ลองใหม่อีกรอบทีละข้อความ
+        for (var i = 0; i < missing.Count; i++)
+            results[i] ??= await translator.TranslateAsync(missing[i].Content, missing[i].SourceLanguage, lang, ct);
 
         for (var i = 0; i < missing.Count; i++)
         {
